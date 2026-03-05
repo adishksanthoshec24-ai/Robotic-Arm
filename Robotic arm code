@@ -1,0 +1,190 @@
+#include <WiFi.h>
+#include <ESP32Servo.h>
+
+const char* ssid = "ESP32_Robot";
+const char* password = "12345678";
+
+WiFiServer server(80);
+
+Servo servoUD;
+Servo servoFR;
+Servo servoTK;   // TAKE SERVO
+
+int posUD = 90;
+int posFR = 90;
+int posTK = 90;
+
+#define SERVO_UD 19
+#define SERVO_FR 21
+#define SERVO_TK 22
+
+#define IN1 18
+#define IN2 23
+#define ENA 5
+
+int motorSpeed = 200;
+
+void setup() {
+
+Serial.begin(115200);
+
+servoUD.attach(SERVO_UD);
+servoFR.attach(SERVO_FR);
+servoTK.attach(SERVO_TK);
+
+servoUD.write(posUD);
+servoFR.write(posFR);
+servoTK.write(posTK);
+
+pinMode(IN1, OUTPUT);
+pinMode(IN2, OUTPUT);
+pinMode(ENA, OUTPUT);
+
+WiFi.softAP(ssid, password);
+
+Serial.println("Connect WiFi: ESP32_Robot");
+Serial.println("Open Browser: 192.168.4.1");
+
+server.begin();
+}
+
+void motorLeft(){
+digitalWrite(IN1, HIGH);
+digitalWrite(IN2, LOW);
+analogWrite(ENA, motorSpeed);
+}
+
+void motorRight(){
+digitalWrite(IN1, LOW);
+digitalWrite(IN2, HIGH);
+analogWrite(ENA, motorSpeed);
+}
+
+void motorStop(){
+digitalWrite(IN1, LOW);
+digitalWrite(IN2, LOW);
+}
+
+void loop(){
+
+WiFiClient client = server.available();
+if(!client) return;
+
+String request = client.readStringUntil('\r');
+client.flush();
+
+if(request.indexOf("/up")!=-1){
+posUD = min(180,posUD+3);
+servoUD.write(posUD);
+}
+
+if(request.indexOf("/down")!=-1){
+posUD = max(0,posUD-3);
+servoUD.write(posUD);
+}
+
+if(request.indexOf("/frontup")!=-1){
+posFR = min(180,posFR+3);
+servoFR.write(posFR);
+}
+
+if(request.indexOf("/frontdown")!=-1){
+posFR = max(0,posFR-3);
+servoFR.write(posFR);
+}
+
+if(request.indexOf("/takeup")!=-1){
+posTK = min(180,posTK+3);
+servoTK.write(posTK);
+}
+
+if(request.indexOf("/takedown")!=-1){
+posTK = max(0,posTK-3);
+servoTK.write(posTK);
+}
+
+if(request.indexOf("/center")!=-1){
+posUD = 90;
+posFR = 90;
+posTK = 90;
+
+servoUD.write(90);
+servoFR.write(90);
+servoTK.write(90);
+}
+
+if(request.indexOf("/motorleft")!=-1){
+motorLeft();
+}
+
+if(request.indexOf("/motorright")!=-1){
+motorRight();
+}
+
+if(request.indexOf("/stop")!=-1){
+motorStop();
+}
+
+client.println("HTTP/1.1 200 OK");
+client.println("Content-type:text/html");
+client.println("");
+
+client.println("<html>");
+client.println("<head>");
+
+client.println("<style>");
+client.println("body{background:#0f172a;color:white;font-family:Arial;text-align:center}");
+client.println(".row{display:flex;justify-content:center;align-items:center}");
+client.println("button{width:110px;height:70px;font-size:18px;margin:10px;border-radius:12px;border:none;background:#22c55e;color:white}");
+client.println("</style>");
+
+client.println("<script>");
+
+client.println("let timer;");
+client.println("function start(cmd){");
+client.println("timer=setInterval(()=>{fetch('/'+cmd)},120);");
+client.println("}");
+
+client.println("function stop(){");
+client.println("clearInterval(timer);");
+client.println("fetch('/stop');");
+client.println("}");
+
+client.println("</script>");
+
+client.println("</head>");
+client.println("<body>");
+
+client.println("<h2>ESP32 Robotic Arm</h2>");
+
+client.println("<button ontouchstart=\"start('up')\" ontouchend=\"stop()\" onmousedown=\"start('up')\" onmouseup=\"stop()\">UP</button>");
+
+client.println("<div class='row'>");
+
+client.println("<button ontouchstart=\"start('motorleft')\" ontouchend=\"stop()\" onmousedown=\"start('motorleft')\" onmouseup=\"stop()\">LEFT</button>");
+
+client.println("<button onclick=\"fetch('/center')\">CENTER</button>");
+
+client.println("<button ontouchstart=\"start('motorright')\" ontouchend=\"stop()\" onmousedown=\"start('motorright')\" onmouseup=\"stop()\">RIGHT</button>");
+
+client.println("</div>");
+
+client.println("<button ontouchstart=\"start('down')\" ontouchend=\"stop()\" onmousedown=\"start('down')\" onmouseup=\"stop()\">DOWN</button>");
+
+client.println("<h3>Front Arm</h3>");
+
+client.println("<button ontouchstart=\"start('frontup')\" ontouchend=\"stop()\" onmousedown=\"start('frontup')\" onmouseup=\"stop()\">FRONT +</button>");
+
+client.println("<button ontouchstart=\"start('frontdown')\" ontouchend=\"stop()\" onmousedown=\"start('frontdown')\" onmouseup=\"stop()\">FRONT -</button>");
+
+client.println("<h3>Take Control</h3>");
+
+client.println("<button ontouchstart=\"start('takeup')\" ontouchend=\"stop()\" onmousedown=\"start('takeup')\" onmouseup=\"stop()\">TAKE +</button>");
+
+client.println("<button ontouchstart=\"start('takedown')\" ontouchend=\"stop()\" onmousedown=\"start('takedown')\" onmouseup=\"stop()\">TAKE -</button>");
+
+client.println("</body>");
+client.println("</html>");
+
+client.stop();
+}
